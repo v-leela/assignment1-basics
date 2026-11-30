@@ -134,6 +134,7 @@ class Tokenizer:
         self.merges = merges
         self.special_tokens = special_tokens or []
         self.token_to_id = {tok: idx for idx, tok in vocab.items()}
+        self.merges_rank = {pair: rank for rank, pair in enumerate(merges)}
 
     def save(self, vocab_path: str, merges_path: str) -> None:
         # vocab: {int: bytes}  ->  JSON {"id_str": [byte_ints]}
@@ -172,17 +173,17 @@ class Tokenizer:
         done = False
         while not done:
             best_merge = None
-            for idx, (left, right) in enumerate(self.merges):
-                for i in range(len(ontoken) - 1):
-                    if (ontoken[i], ontoken[i + 1]) == (left, right):
-                        best_merge, best_i = (left, right), i
-                        break
-                if best_merge:
-                    break
+            best_i = -1
+            best_rank = float("inf")
+            for i in range(len(ontoken) - 1):
+                rank = self.merges_rank.get((ontoken[i], ontoken[i + 1]))
+                if rank is not None and rank < best_rank:
+                    best_merge, best_i, best_rank = (ontoken[i], ontoken[i + 1]), i, rank
 
             if best_merge is None:
                 break
 
+            left, right = best_merge
             if best_i + 2 < len(ontoken):
                 ontoken[best_i : best_i + 2] = [left + right]
             else:
@@ -216,7 +217,7 @@ class Tokenizer:
             self.merge_pre_token(pre_token_bytes)
             tokens_bytes.extend(pre_token_bytes)
 
-            # print(pre_tokens, "\n", tokens_bytes, "\n")
+            # print(pre_tokens, "\n", tokens_bytes)
 
         tokens_id = [self.token_to_id[byt] for byt in tokens_bytes]
 
