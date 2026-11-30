@@ -4,6 +4,7 @@ import os
 from collections import Counter
 from collections import defaultdict
 from multiprocessing import Pool
+import json
 
 
 current_file = os.path.abspath(__file__)  # tokenizer.py
@@ -76,14 +77,6 @@ def merge_dictionaries(dict_list):
     return dict(merged)
 
 
-""" def make_count_dict(chunks: list, special_tokens): #old one
-    dict_list = []
-    for chunk in chunks:
-        dict_list.append(pre_tokenize_text(chunk, special_tokens))
-
-    return merge_dictionaries(dict_list) """
-
-
 def make_count_dict(chunks: list, special_tokens, num_processes):
     with Pool(processes=num_processes) as pool:
         dict_list = pool.starmap(pre_tokenize_text, [(chunk, special_tokens) for chunk in chunks])
@@ -135,5 +128,123 @@ def train_bpe(
     return vocab, merges
 
 
+class Tokenizer:
+    def __init__(self, vocab, merges, special_tokens=None):
+        self.vocab = vocab
+        self.merges = merges
+        self.special_tokens = special_tokens or []
+        self.token_to_id = {tok: idx for idx, tok in vocab.items()}
+
+    def save(self, vocab_path: str, merges_path: str) -> None:
+        # vocab: {int: bytes}  ->  JSON {"id_str": [byte_ints]}
+        vocab_json = {str(idx): list(tok) for idx, tok in self.vocab.items()}
+        with open(vocab_path, "w", encoding="utf-8") as f:
+            json.dump(vocab_json, f)
+
+        # merges: list[(bytes, bytes)]  ->  JSON [[[ints],[ints]], ...]
+        merges_json = [[list(a), list(b)] for a, b in self.merges]
+        with open(merges_path, "w", encoding="utf-8") as f:
+            json.dump(merges_json, f)
+
+    @classmethod
+    def train(cls, input_path, vocab_size, special_tokens, num_processes):
+        vocab, merges = train_bpe(input_path, vocab_size, special_tokens, num_processes)
+        return cls(vocab, merges, special_tokens)
+
+    @classmethod
+    def from_files(cls, vocab_path, merges_path, special_tokens=None):
+        with open(vocab_path, "r") as f:
+            vocab_json = json.load(f)
+            vocab = {int(k): bytes(v) for k, v in vocab_json.items()}
+        with open(merges_path, "r") as f:
+            merges_json = json.load(f)
+            merges = [(bytes(b1), bytes(b2)) for b1, b2 in merges_json]
+
+        return Tokenizer(vocab, merges, special_tokens)
+
+    @staticmethod
+    def get_compression_ratio(string: str, indices: list[int]) -> float:
+        n_bytes = len(bytes(string, encoding="utf-8"))
+        n_tokens = len(indices)
+        return n_bytes / n_tokens
+
+    def merge_pre_token(self, ontoken: list[bytes]):
+        done = False
+        while not done:
+            best_merge = None
+            for idx, (left, right) in enumerate(self.merges):
+                for i in range(len(ontoken) - 1):
+                    if (ontoken[i], ontoken[i + 1]) == (left, right):
+                        best_merge, best_i = (left, right), i
+                        break
+                if best_merge:
+                    break
+
+            if best_merge is None:
+                break
+
+            if best_i + 2 < len(ontoken):
+                ontoken[best_i : best_i + 2] = [left + right]
+            else:
+                ontoken[best_i:] = [left + right]
+
+    def encode(self, text: str) -> list[int]:
+        if self.special_tokens:
+            special_pattern = "|".join(re.escape(tok) for tok in sorted(self.special_tokens, key=len, reverse=True))
+            chunks = re.split(f"({special_pattern})", text)
+        else:
+            chunks = [text]
+
+        pre_tokens = []
+        for chunk in chunks:
+            if not chunk:
+                continue
+
+            if self.special_tokens is not None and chunk in self.special_tokens:
+                pre_tokens.append(chunk)
+                continue
+
+            words = re.findall(PAT, chunk)
+            pre_tokens.extend(words)
+
+        tokens_bytes = []
+        for pre_token in pre_tokens:
+            if self.special_tokens is not None and pre_token in self.special_tokens:
+                tokens_bytes.append(pre_token.encode("utf-8"))
+                continue
+            pre_token_bytes = pre_token_bytes = [bytes([b]) for b in pre_token.encode("utf-8")]
+            self.merge_pre_token(pre_token_bytes)
+            tokens_bytes.extend(pre_token_bytes)
+
+            # print(pre_tokens, "\n", tokens_bytes, "\n")
+
+        tokens_id = [self.token_to_id[byt] for byt in tokens_bytes]
+
+        # print(tokens_id, self.get_compression_ratio(text, tokens_id))
+
+        return tokens_id
+
+    def encode_iterable(self, iterable):
+        for text in iterable:
+            yield from self.encode(text)
+
+    def decode(self, ids: list[int]) -> str:
+        str_byte = b"".join([self.vocab[id] for id in ids])
+
+        # print(str_byte.decode("utf-8"))
+        return str_byte.decode("utf-8", errors="replace")
+
+
 """ if __name__ == "__main__":
-    train_bpe(tinystories_train_path, 500, special_tokens, 4) """
+    # vocab, merges = train_bpe(tinystories_train_path, 1000, special_tokens, 4)
+    # tkz = Tokenizer(vocab, merges, special_tokens)
+    # tkz.save("vocab.json", "merges.json")
+    tkz = Tokenizer.from_files("vocab.json", "merges.json")
+    tkz.encode(
+        "hello and i'm leela, and bye",
+    )
+    tkz.decode(
+        tkz.encode(
+            "Hello world! é 😊 <|endoftext|>",
+        )
+    ) """
