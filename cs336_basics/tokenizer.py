@@ -11,7 +11,7 @@ current_dir = os.path.dirname(current_file)  # ../cs336_basics
 project_dir = os.path.dirname(current_dir)  # ../assignment1-basics
 tinystories_train_path = os.path.join(project_dir, "data", "TinyStoriesV2-GPT4-train.txt")
 PAT = r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"""
-special_tokens = ["<|endoftext|>"]
+# special_tokens = ["<|endoftext|>"]
 
 
 def process_chunk(input_path, num_processes, special_tokens):
@@ -94,7 +94,7 @@ def make_count_dict(chunks: list, special_tokens, num_processes):
 def train_bpe(
     input_path: str, vocab_size: int, special_tokens: list[str], num_processes: int
 ) -> tuple[dict[int, bytes], list[tuple[bytes, bytes]]]:
-    # text_data = read_the_first_chunk(input_path, 5000, special_tokens)
+    # text_data = read_the_first_chunk(input_path, 5000, special_tokens) #these two are used while debugging
     # freq_table = pre_tokenize_text(text_data, special_tokens)
     chunks = process_chunk(input_path, num_processes, special_tokens)
     freq_table = make_count_dict(chunks, special_tokens, num_processes)
@@ -131,7 +131,7 @@ def train_bpe(
 
         freq_table = new_freq_table
 
-        # print(f"\n merges : {merges} \n new vocab : {vocab[new_index]} \n  \n vocab size: {vocab_size}")
+        # print(f"\n merges : {merges} \n new vocab : {vocab[new_index]} \n vocab size: {vocab_size}")
     return vocab, merges
 
 
