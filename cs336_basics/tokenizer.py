@@ -236,7 +236,9 @@ class Tokenizer:
         return str_byte.decode("utf-8", errors="replace")
 
 
-""" if __name__ == "__main__":
+""" 
+#test
+if __name__ == "__main__":
     # vocab, merges = train_bpe(tinystories_train_path, 1000, special_tokens, 4)
     # tkz = Tokenizer(vocab, merges, special_tokens)
     # tkz.save("vocab.json", "merges.json")

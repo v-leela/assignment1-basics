@@ -10,6 +10,8 @@ from jaxtyping import Bool, Float, Int
 from torch import Tensor
 
 from cs336_basics.tokenizer import train_bpe, Tokenizer
+from cs336_basics.linear import Linear
+from cs336_basics.transformer import Embedding, RMSNorm, SwiGLU
 
 
 def run_linear(
@@ -30,6 +32,10 @@ def run_linear(
     Returns:
         Float[Tensor, "... d_out"]: The transformed output of your linear module.
     """
+    linear = Linear(d_in, d_out)
+    linear.load_state_dict({"weights": weights})
+    with torch.no_grad():
+        return linear(in_features)
 
     raise NotImplementedError
 
@@ -52,7 +58,10 @@ def run_embedding(
     Returns:
         Float[Tensor, "... d_model"]: Batch of embeddings returned by your Embedding layer.
     """
-
+    embd_layer = Embedding(vocab_size, d_model)
+    embd_layer.load_state_dict({"embd": weights})
+    with torch.no_grad():
+        return embd_layer(token_ids)
     raise NotImplementedError
 
 
@@ -85,6 +94,10 @@ def run_swiglu(
     # swiglu.w1.weight.data = w1_weight
     # swiglu.w2.weight.data = w2_weight
     # swiglu.w3.weight.data = w3_weight
+    swiglu = SwiGLU(d_model, d_ff)
+    swiglu.load_state_dict({"W1.weights": w1_weight, "W2.weights": w2_weight, "W3.weights": w3_weight})
+    with torch.no_grad():
+        return swiglu(in_features)
     raise NotImplementedError
 
 
@@ -380,6 +393,10 @@ def run_rmsnorm(
         Float[Tensor,"... d_model"]: Tensor of with the same shape as `in_features` with the output of running
         RMSNorm of the `in_features`.
     """
+    rmsnorm = RMSNorm(d_model, eps)
+    rmsnorm.load_state_dict({"gain": weights})
+    with torch.no_grad():
+        return rmsnorm(in_features)
     raise NotImplementedError
 
 
