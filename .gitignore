@@ -165,3 +165,5 @@ cython_debug/
 data/
 .DS_Store
 **/.DS_Store
+.vscode/
+cs336_basics/*.json
