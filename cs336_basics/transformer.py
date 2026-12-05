@@ -43,3 +43,51 @@ class SwiGLU(nn.Module):
 
     def forward(self, x) -> torch.Tensor:
         return self.W2((self.W1(x) * torch.sigmoid(self.W1(x))) * self.W3(x))
+
+
+class RoPE(nn.Module):
+    def __init__(self, theta: float, d_k: int, max_seq_len: int, device=None):
+        super().__init__()
+
+        self.theta = theta
+        self.d_k = d_k
+        self.max_seq_len = max_seq_len
+        cos, sin = self.generate_cos_sin()
+        self.register_buffer("cos", cos, persistent=False)
+        self.register_buffer("sin", sin, persistent=False)
+
+    @staticmethod
+    def convert_to_angle(x, theta, d_k):
+        i = x // (d_k // 2)
+        k = x % (d_k // 2) + 1
+        return i / (theta ** ((2 * k - 2) / d_k))
+
+    def generate_cos_sin(self):
+        arnum = torch.arange(0, self.max_seq_len * self.d_k // 2)
+        converter = torch.vmap(self.convert_to_angle, in_dims=(0, None, None))
+        angles = converter(arnum, self.theta, self.d_k)
+
+        return torch.cos(angles).reshape(self.max_seq_len, self.d_k // 2), torch.sin(angles).reshape(
+            self.max_seq_len, self.d_k // 2
+        )
+
+    def forward(self, x: torch.Tensor, token_positions: torch.Tensor) -> torch.Tensor:
+        x_odd = x[..., 0::2]
+        x_even = x[..., 1::2]
+
+        cos = self.cos[token_positions]
+        sin = self.sin[token_positions]
+
+        while cos.ndim < x_odd.ndim:
+            cos = cos.unsqueeze(0)
+            sin = sin.unsqueeze(0)
+
+        x_new_odd = cos * x_odd + sin * x_even
+        x_new_even = -sin * x_odd + cos * x_even
+
+        x_out = torch.empty_like(x)
+
+        x_out[..., 0::2] = x_new_odd
+        x_out[..., 1::2] = x_new_even
+
+        return x_out

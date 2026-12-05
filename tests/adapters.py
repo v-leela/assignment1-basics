@@ -11,7 +11,7 @@ from torch import Tensor
 
 from cs336_basics.tokenizer import train_bpe, Tokenizer
 from cs336_basics.linear import Linear
-from cs336_basics.transformer import Embedding, RMSNorm, SwiGLU
+from cs336_basics.transformer import Embedding, RMSNorm, SwiGLU, RoPE
 
 
 def run_linear(
@@ -215,6 +215,9 @@ def run_rope(
     Returns:
         Float[Tensor, " ... sequence_length d_k"]: Tensor with RoPEd input.
     """
+    rope = RoPE(theta, d_k, max_seq_len)
+    return rope(in_query_or_key, token_positions)
+
     raise NotImplementedError
 
 
