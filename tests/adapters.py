@@ -11,7 +11,16 @@ from torch import Tensor
 
 from cs336_basics.tokenizer import train_bpe, Tokenizer
 from cs336_basics.linear import Linear
-from cs336_basics.transformer import Embedding, RMSNorm, SwiGLU, RoPE
+from cs336_basics.transformer import (
+    Embedding,
+    RMSNorm,
+    SwiGLU,
+    RoPE,
+    softmax,
+    sca_dot_pro_att,
+    MultiHeadSelfAttention,
+    tranformer_block,
+)
 
 
 def run_linear(
@@ -33,7 +42,7 @@ def run_linear(
         Float[Tensor, "... d_out"]: The transformed output of your linear module.
     """
     linear = Linear(d_in, d_out)
-    linear.load_state_dict({"weights": weights})
+    linear.load_state_dict({"weight": weights})
     with torch.no_grad():
         return linear(in_features)
 
@@ -95,7 +104,7 @@ def run_swiglu(
     # swiglu.w2.weight.data = w2_weight
     # swiglu.w3.weight.data = w3_weight
     swiglu = SwiGLU(d_model, d_ff)
-    swiglu.load_state_dict({"W1.weights": w1_weight, "W2.weights": w2_weight, "W3.weights": w3_weight})
+    swiglu.load_state_dict({"W1.weight": w1_weight, "W2.weight": w2_weight, "W3.weight": w3_weight})
     with torch.no_grad():
         return swiglu(in_features)
     raise NotImplementedError
@@ -119,6 +128,7 @@ def run_scaled_dot_product_attention(
     Returns:
         Float[Tensor, " ... queries d_v"]: Output of SDPA
     """
+    return sca_dot_pro_att(Q, K, V, mask)
     raise NotImplementedError
 
 
@@ -153,6 +163,16 @@ def run_multihead_self_attention(
         Float[Tensor, " ... sequence_length d_model"]: Tensor with the output of running your optimized, batched multi-headed attention
         implementation with the given QKV projection weights and input features.
     """
+    MHSA = MultiHeadSelfAttention(d_model, num_heads, use_rope=False)
+    MHSA.load_state_dict(
+        {
+            "Wq.weight": q_proj_weight,
+            "Wk.weight": k_proj_weight,
+            "Wv.weight": v_proj_weight,
+            "Wo.weight": o_proj_weight,
+        }
+    )
+    return MHSA(in_features)
     raise NotImplementedError
 
 
@@ -193,6 +213,16 @@ def run_multihead_self_attention_with_rope(
         Float[Tensor, " ... sequence_length d_model"]: Tensor with the output of running your optimized, batched multi-headed attention
         implementation with the given QKV projection weights and input features.
     """
+    MHSA = MultiHeadSelfAttention(d_model, num_heads, theta, max_seq_len, use_rope=True)
+    MHSA.load_state_dict(
+        {
+            "Wq.weight": q_proj_weight,
+            "Wk.weight": k_proj_weight,
+            "Wv.weight": v_proj_weight,
+            "Wo.weight": o_proj_weight,
+        }
+    )
+    return MHSA(in_features, token_positions)
     raise NotImplementedError
 
 
@@ -291,6 +321,7 @@ def run_transformer_block(
         Float[Tensor, "batch sequence_length d_model"] Tensor with the output of
         running the Transformer block on the input features while using RoPE.
     """
+    return tranformer_block(d_model, num_heads, d_ff, max_seq_len, theta, weights, in_features)
     raise NotImplementedError
 
 
@@ -453,6 +484,7 @@ def run_softmax(in_features: Float[Tensor, " ..."], dim: int) -> Float[Tensor, "
         Float[Tensor, "..."]: Tensor of with the same shape as `in_features` with the output of
         softmax normalizing the specified `dim`.
     """
+    return softmax(in_features, dim)
     raise NotImplementedError
 
 

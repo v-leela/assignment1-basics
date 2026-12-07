@@ -10,11 +10,11 @@ class Linear(nn.Module):
         self.out_features = out_features
         self.std = math.sqrt(2 / (out_features + in_features))
 
-        self.weights = nn.Parameter(torch.empty(out_features, in_features, device=device, dtype=dtype))
-        nn.init.trunc_normal_(self.weights, mean=0, std=self.std, a=-3 * self.std, b=3 * self.std)
+        self.weight = nn.Parameter(torch.empty(out_features, in_features, device=device, dtype=dtype))
+        nn.init.trunc_normal_(self.weight, mean=0, std=self.std, a=-3 * self.std, b=3 * self.std)
 
     def forward(self, x: torch.Tensor):
         # y = x @ W^T
-        y = x @ self.weights.T
+        y = x @ self.weight.T
 
         return y
