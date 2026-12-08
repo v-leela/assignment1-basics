@@ -19,7 +19,16 @@ from cs336_basics.transformer import (
     softmax,
     sca_dot_pro_att,
     MultiHeadSelfAttention,
-    tranformer_block,
+    TransformerBlock,
+    TranformerLM,
+    cross_entropy_loss,
+    AdamOptimizer,
+    lr_scheduling,
+    gradient_clipping,
+    data_loading,
+    save_checkpoint,
+    load_checkpoint,
+    SiLU,
 )
 
 
@@ -321,7 +330,21 @@ def run_transformer_block(
         Float[Tensor, "batch sequence_length d_model"] Tensor with the output of
         running the Transformer block on the input features while using RoPE.
     """
-    return tranformer_block(d_model, num_heads, d_ff, max_seq_len, theta, weights, in_features)
+    transformer_b = TransformerBlock(d_model, num_heads, d_ff, max_seq_len, theta)
+    transformer_b.load_state_dict(
+        {
+            "rmsnorm1.gain": weights["ln1.weight"],
+            "rmsnorm2.gain": weights["ln2.weight"],
+            "MHSA.Wq.weight": weights["attn.q_proj.weight"],
+            "MHSA.Wk.weight": weights["attn.k_proj.weight"],
+            "MHSA.Wv.weight": weights["attn.v_proj.weight"],
+            "MHSA.Wo.weight": weights["attn.output_proj.weight"],
+            "ffn.W1.weight": weights["ffn.w1.weight"],
+            "ffn.W2.weight": weights["ffn.w2.weight"],
+            "ffn.W3.weight": weights["ffn.w3.weight"],
+        }
+    )
+    return transformer_b(in_features)
     raise NotImplementedError
 
 
@@ -404,6 +427,28 @@ def run_transformer_lm(
         Float[Tensor, "batch_size sequence_length vocab_size"]: Tensor with the predicted unnormalized
         next-word distribution for each token.
     """
+    transformer_lm = TranformerLM(vocab_size, context_length, num_layers, d_model, num_heads, d_ff, rope_theta)
+    state = {
+        "token_embd.embd": weights["token_embeddings.weight"],
+        "rmsnorm_final.gain": weights["ln_final.weight"],
+        "linear_lm.weight": weights["lm_head.weight"],
+    }
+    names = {
+        "rmsnorm1.gain": "ln1.weight",
+        "rmsnorm2.gain": "ln2.weight",
+        "MHSA.Wq.weight": "attn.q_proj.weight",
+        "MHSA.Wk.weight": "attn.k_proj.weight",
+        "MHSA.Wv.weight": "attn.v_proj.weight",
+        "MHSA.Wo.weight": "attn.output_proj.weight",
+        "ffn.W1.weight": "ffn.w1.weight",
+        "ffn.W2.weight": "ffn.w2.weight",
+        "ffn.W3.weight": "ffn.w3.weight",
+    }
+    for i in range(num_layers):
+        for w_name, given_weight in names.items():
+            state[f"transformer_layers.{i}.{w_name}"] = weights[f"layers.{i}.{given_weight}"]
+    transformer_lm.load_state_dict(state)
+    return transformer_lm(in_indices)
     raise NotImplementedError
 
 
@@ -445,6 +490,7 @@ def run_silu(in_features: Float[Tensor, " ..."]) -> Float[Tensor, " ..."]:
         Float[Tensor,"..."]: of with the same shape as `in_features` with the output of applying
         SiLU to each element.
     """
+    return SiLU(in_features)
     raise NotImplementedError
 
 
@@ -468,6 +514,7 @@ def run_get_batch(
         is the sampled input sequences, and the second tuple item is the corresponding
         language modeling labels.
     """
+    return data_loading(dataset, batch_size, context_length, device)
     raise NotImplementedError
 
 
@@ -503,6 +550,7 @@ def run_cross_entropy(
     Returns:
         Float[Tensor, ""]: The average cross-entropy loss across examples.
     """
+    return cross_entropy_loss(inputs, targets)
     raise NotImplementedError
 
 
@@ -515,13 +563,15 @@ def run_gradient_clipping(parameters: Iterable[torch.nn.Parameter], max_l2_norm:
 
     The gradients of the parameters (parameter.grad) should be modified in-place.
     """
-    raise NotImplementedError
+    gradient_clipping(parameters, max_l2_norm)
+    # raise NotImplementedError
 
 
 def get_adamw_cls() -> Any:
     """
     Returns a torch.optim.Optimizer that implements AdamW.
     """
+    return AdamOptimizer
     raise NotImplementedError
 
 
@@ -550,6 +600,7 @@ def run_get_lr_cosine_schedule(
     Returns:
         Learning rate at the given iteration under the specified schedule.
     """
+    return lr_scheduling(it, max_learning_rate, min_learning_rate, warmup_iters, cosine_cycle_iters)
     raise NotImplementedError
 
 
@@ -569,6 +620,7 @@ def run_save_checkpoint(
             we've completed.
         out (str | os.PathLike | BinaryIO | IO[bytes]): Path or file-like object to serialize the model, optimizer, and iteration to.
     """
+    return save_checkpoint(model, optimizer, iteration, out)
     raise NotImplementedError
 
 
@@ -590,6 +642,7 @@ def run_load_checkpoint(
     Returns:
         int: the previously-serialized number of iterations.
     """
+    return load_checkpoint(src, model, optimizer)
     raise NotImplementedError
 
 
