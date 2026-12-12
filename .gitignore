@@ -167,3 +167,4 @@ data/
 **/.DS_Store
 .vscode/
 cs336_basics/*.json
+cs336_basics/train/*.json

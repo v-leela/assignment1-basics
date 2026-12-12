@@ -132,7 +132,7 @@ class MultiHeadSelfAttention(nn.Module):
         seq_len = score.shape[-1]
         ones = torch.ones(seq_len, seq_len)
         mask = torch.triu(ones, diagonal=1)
-        score = score.masked_fill(mask == 1, -1e9)
+        score = score.masked_fill(mask.to(score.device) == 1, -1e9)
         return softmax(score, -1) @ Vi
 
     def multihead(self, Q: torch.Tensor, K: torch.Tensor, V: torch.Tensor, token_positions=None):
@@ -259,15 +259,30 @@ class TranformerLM(nn.Module):
         return x
 
 
-def cross_entropy_loss(pred_logits, targets):
-    # pred_logits : (B,vocab_size)
-    # targets : (B,)
+""" def cross_entropy_loss(pred_logits, targets):
+    # pred_logits : (B, T,vocab_size)
+    # targets : (B,T)
     batch = torch.arange(targets.shape[0])
-    max_o = torch.max(pred_logits, dim=-1, keepdim=True).values  # (B,vocab_size)
-    target_logit = pred_logits[batch, targets]  # (B,)
+    max_o = torch.max(pred_logits, dim=-1, keepdim=True).values  # (B,T,1)
+    target_logit = pred_logits[batch, targets]  # (B,T)
     loss_vector_each_batch = (
         max_o.squeeze(-1) - target_logit + torch.log(torch.sum(torch.exp(pred_logits - max_o), dim=-1))
-    )  # (B,)
+    )  # (B,T)
+
+    return loss_vector_each_batch.mean() """
+
+
+def cross_entropy_loss(pred_logits, targets):
+    # pred_logits : (B, T, vocab_size)
+    # targets : (B, T)
+
+    max_o = torch.max(pred_logits, dim=-1, keepdim=True).values  # (B, T, 1)
+
+    target_logit = pred_logits.gather(dim=-1, index=targets.unsqueeze(-1)).squeeze(-1)  # (B, T)
+
+    loss_vector_each_batch = (
+        max_o.squeeze(-1) - target_logit + torch.log(torch.sum(torch.exp(pred_logits - max_o), dim=-1))
+    )  # (B, T)
 
     return loss_vector_each_batch.mean()
 
@@ -363,7 +378,7 @@ def data_loading(dataset, batch_size, context_length, device):
     x = np.stack([dataset[i : i + context_length] for i in valid_init])
     y = np.stack([dataset[i + 1 : i + context_length + 1] for i in valid_init])
 
-    return (torch.from_numpy(x).to(device), torch.from_numpy(y).to(device))
+    return (torch.tensor(x, dtype=torch.long, device=device), torch.tensor(y, dtype=torch.long, device=device))
 
 
 def save_checkpoint(model, optimizer, iteration, out):
